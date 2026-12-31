@@ -1,5 +1,23 @@
 // Mini Markdown parser for OCR output: blocks + inline tokens (text, bold, italic, math).
 
+// [[HINH:trang,ymin,xmin,ymax,xmax|mô tả]] – mô tả có thể chứa ngoặc vuông, ví dụ "đồ thị trên đoạn [-2;2]"
+export const FIG_RE = /\[\[\s*(?:HINH|HÌNH|IMAGE)\s*:\s*(\d+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:\|((?:[^\]\n]|\](?!\]))*))?\]\]+/gi;
+
+const CENTER = '\u0001';      // đánh dấu đoạn căn giữa
+/** AI đôi khi chép thẻ HTML (<div align="center"><b>…</b></div>) → đổi sang Markdown, không đụng vào công thức. */
+function stripHtml(line) {
+  if (!/<\/?[a-z]/i.test(line) || line.trim().startsWith('<!--')) return line;
+  const center = /<center\b|<(?:div|p)\b[^>]*center/i.test(line);
+  const s = line.split(/(\$\$[\s\S]*?\$\$|\$[^$]*\$)/).map((t, i) => i % 2 ? t : t
+    .replace(/<\/?(?:b|strong)>/gi, '**').replace(/<\/?(?:i|em)>/gi, '*')
+    .replace(/<\/?(?:div|p|center|span|u|font)(?:\s[^<>]*)?>/gi, '')).join('');
+  return center && s.trim() ? CENTER + s.trim() : s;
+}
+
+/** Hình nằm lẫn trong dòng chữ → tách ra dòng riêng (trừ trong bảng). */
+const splitImages = line => line.trim().startsWith('|') ? line :
+  line.replace(/[ \t]*(!\[[^\n]*?\]\(img:\d+\))[ \t]*\]?/g, '\n$1\n');
+
 export function normalize(md) {
   return md
     .replace(/\r\n?/g, '\n')
@@ -7,10 +25,11 @@ export function normalize(md) {
     .replace(/\n```\s*$/i, '')
     .replace(/^[ \t]*\\(?:begin|end)\{(?:center|flushleft|flushright)\}[ \t]*$/gm, '')     // AI đôi khi chép cả lệnh căn lề LaTeX
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => `$$${m}$$`)
-    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => `$${m}$`);
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => `$${m}$`)
+    .split('\n').map(l => splitImages(stripHtml(l))).join('\n');
 }
 
-const IMG_RE = /^!\[([^\]]*)\]\(img:(\d+)\)\s*$/;
+const IMG_RE = /^!\[(.*?)\]\(img:(\d+)\)\s*$/;
 const PAGE_RE = /^<!--\s*Trang\s+(\d+)\s*-->\s*$/i;
 
 export function parseBlocks(md) {
@@ -53,7 +72,9 @@ export function parseBlocks(md) {
       blocks.push({ type: 'table', rows: rows.map(r => { while (r.length < ncol) r.push(''); return r.map(c => c.split(/<br\s*\/?>/i).map(parseInline)); }) });
       continue;
     }
-    blocks.push({ type: 'para', inl: parseInline(line.replace(/^\\([-+*])/, '$1')) });
+    const text = line.replace(CENTER, '').replace(/^\\([-+*])/, '$1');
+    const center = line.startsWith(CENTER) || /^[\s*_–—.-]*HẾT[\s*_–—.-]*$/.test(text);
+    blocks.push({ type: 'para', inl: parseInline(text), ...(center ? { align: 'center' } : {}) });
     i++;
   }
   return blocks;

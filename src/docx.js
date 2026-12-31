@@ -171,7 +171,7 @@ export async function buildDocx(markdown, images, opts = {}) {
     }
     if (b.type === 'para') {
       const segs = splitTabs(b.inl);
-      body += segs.length > 1 ? tabbedXml(segs, stats, fontSize / 2) : pXml(inlineXml(b.inl, stats));
+      body += segs.length > 1 ? tabbedXml(segs, stats, fontSize / 2) : pXml(inlineXml(b.inl, stats), b.align ? { align: b.align } : undefined);
       continue;
     }
     if (b.type === 'math') {
@@ -196,15 +196,19 @@ export async function buildDocx(markdown, images, opts = {}) {
     if (b.type === 'table') {
       stats.tables++;
       const ncol = b.rows[0].length;
-      const cw = Math.floor(CONTENT_W_TW / ncol);
+      // độ rộng cột theo chữ dài nhất trong cột, để cột tiêu đề không bị xuống dòng
+      const len = inl => inl.reduce((n, t) => n + (t.t === 'math' ? Math.min(t.tex.replace(/\\[a-zA-Z]+|[{}\\]/g, 'x').length, 30) : t.s.length * (t.b ? 1.1 : 1)), 0);
+      const want = Array.from({ length: ncol }, (_, c) => Math.min(30, Math.max(5, ...b.rows.map(r => Math.max(0, ...r[c].map(len))))) * 125 + 260);
+      const sum = want.reduce((a, x) => a + x, 0), scale = sum > CONTENT_W_TW ? CONTENT_W_TW / sum : 1;
+      const cws = want.map(w => Math.floor(w * scale));
       let t = '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:jc w:val="center"/><w:tblBorders>' +
         ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('') +
         '</w:tblBorders><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
-        `<w:gridCol w:w="${cw}"/>`.repeat(ncol) + '</w:tblGrid>';
+        cws.map(w => `<w:gridCol w:w="${w}"/>`).join('') + '</w:tblGrid>';
       b.rows.forEach((row, ri) => {
         t += '<w:tr>';
-        for (const cell of row) {
-          t += `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>`;
+        for (const [ci, cell] of row.entries()) {
+          t += `<w:tc><w:tcPr><w:tcW w:w="${cws[ci]}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>`;
           t += cell.map(inl => pXml(inlineXml(inl, stats, { b: ri === 0 && opts.boldHeader }), { spacingAfter: 0, align: 'center' })).join('') || '<w:p/>';
           t += '</w:tc>';
         }
