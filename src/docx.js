@@ -4,13 +4,15 @@ import temml from 'temml';
 import { mml2omml } from 'mathml2omml';
 import { parseBlocks } from './md.js';
 import { autoFence, prepMathml, fixOmml } from './mathfix.js';
+import { mathTypeWriter } from './mathtype.js';
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
   'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" ' +
   'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
-  'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ' +
+  'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
 
 const esc = s => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const CONTENT_W_TW = 9638;          // 17 cm in twips
@@ -54,12 +56,22 @@ function runXml(text, { b, i, color, size } = {}) {
   ).join('');
 }
 
+/** Một công thức theo kiểu đã chọn: equation (mặc định) | mathtype | latex. */
+function mathXml(tex, stats, pt) {
+  if (stats.mathFormat === 'latex') return runXml(`$${tex}$`);
+  if (stats.mathFormat === 'mathtype') {
+    try { return stats.mt.add(tex, pt); }
+    catch (e) { const o = texToOmml(tex); stats.asEquation.push(tex); return o; }     // chưa hỗ trợ → tạm dùng Equation, có báo
+  }
+  return texToOmml(tex);
+}
+
 function inlineXml(tokens, stats, opts = {}) {
   let x = '';
   for (const tk of tokens) {
     if (tk.t === 'text') x += runXml(tk.s, { b: tk.b || opts.b, i: tk.i, size: opts.size });
     else {
-      try { x += texToOmml(tk.tex); stats.formulas++; }
+      try { x += mathXml(tk.tex, stats, opts.pt || stats.pt); stats.formulas++; }
       catch (e) { x += runXml(`$${tk.tex}$`, { color: 'C00000' }); stats.mathErrors.push(tk.tex); }
     }
   }
@@ -133,15 +145,15 @@ function dataUrlToBytes(u) {
 
 /**
  * images: Map<id, {dataUrl, w, h, frac}>  (frac = crop width / page width)
- * opts: {fontName, fontSize, pageBreaks}
+ * opts: {fontName, fontSize, pageBreaks, mathFormat: 'equation'|'mathtype'|'latex'}
  */
 export async function buildDocx(markdown, images, opts = {}) {
   const fontName = opts.fontName || 'Times New Roman';
   const fontSize = Math.round((opts.fontSize || 12) * 2);
   const blocks = parseBlocks(markdown);
-  const stats = { formulas: 0, images: 0, tables: 0, mathErrors: [] };
   const zip = new JSZip();
   const rels = [];
+  const stats = { formulas: 0, images: 0, tables: 0, mathErrors: [], asEquation: [], mathFormat: opts.mathFormat || 'equation', pt: fontSize / 2, mt: mathTypeWriter(zip, rels) };
   let body = '';
   let picId = 1;
   let firstPage = true;
@@ -154,7 +166,7 @@ export async function buildDocx(markdown, images, opts = {}) {
     }
     if (b.type === 'hr') { body += pXml(''); continue; }
     if (b.type === 'heading') {
-      body += `<w:p><w:pPr><w:pStyle w:val="Heading${Math.min(b.level, 3)}"/></w:pPr>${inlineXml(b.inl, stats)}</w:p>`;
+      body += `<w:p><w:pPr><w:pStyle w:val="Heading${Math.min(b.level, 3)}"/></w:pPr>${inlineXml(b.inl, stats, { pt: (fontSize + [8, 4, 2][Math.min(b.level, 3) - 1]) / 2 })}</w:p>`;
       continue;
     }
     if (b.type === 'para') {
@@ -164,7 +176,7 @@ export async function buildDocx(markdown, images, opts = {}) {
     }
     if (b.type === 'math') {
       let inner;
-      try { inner = `<m:oMathPara>${texToOmml(b.tex)}</m:oMathPara>`; stats.formulas++; }
+      try { inner = mathXml(b.tex, stats, stats.pt); if (inner.startsWith('<m:oMath')) inner = `<m:oMathPara>${inner}</m:oMathPara>`; stats.formulas++; }
       catch (e) { inner = runXml(`$$${b.tex}$$`, { color: 'C00000' }); stats.mathErrors.push(b.tex); }
       body += pXml(inner, { align: 'center' });
       continue;
@@ -214,7 +226,7 @@ export async function buildDocx(markdown, images, opts = {}) {
   zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${rels.join('')}</Relationships>`);
   zip.file('word/styles.xml', stylesXml(fontName, fontSize));
   zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="wmf" ContentType="image/x-wmf"/><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
   const blob = await zip.generateAsync({ type: opts.nodeBuffer ? 'nodebuffer' : 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   return { blob, stats };
 }

@@ -5,6 +5,7 @@ export function normalize(md) {
     .replace(/\r\n?/g, '\n')
     .replace(/^```(?:markdown|md)?\s*\n/i, '')
     .replace(/\n```\s*$/i, '')
+    .replace(/^[ \t]*\\(?:begin|end)\{(?:center|flushleft|flushright)\}[ \t]*$/gm, '')     // AI đôi khi chép cả lệnh căn lề LaTeX
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => `$$${m}$$`)
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => `$${m}$`);
 }

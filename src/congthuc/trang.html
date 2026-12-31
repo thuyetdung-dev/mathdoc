@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đổi công thức Word</title>
+<style>
+:root{--nen:#f3f6f4;--giay:#fff;--muc:#17302a;--phu:#53665f;--vien:#cbd8d2;--nhan:#0b6b4f;--nhanchu:#fff;--nhat:#e2f0ea;--do:#9a2f1c;--donen:#fbece8}
+@media(prefers-color-scheme:dark){:root{--nen:#101815;--giay:#18231f;--muc:#e6efeb;--phu:#a3b5ad;--vien:#33463e;--nhan:#5cc6a0;--nhanchu:#08261c;--nhat:#1f3a30;--do:#f2a593;--donen:#3a211c}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--nen);color:var(--muc);font:17px/1.55 "Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:36px 20px 64px}h1{font-size:30px;line-height:1.2;margin:0 0 6px}p{margin:0 0 14px}.phu{color:var(--phu)}
+#tha{display:block;border:2px dashed var(--vien);border-radius:10px;background:var(--giay);padding:30px 20px;text-align:center;cursor:pointer;margin:22px 0 10px}#tha.on,#tha:hover{border-color:var(--nhan);background:var(--nhat)}#tha b{display:block;font-size:19px}
+#chon{position:absolute;opacity:0;width:1px;height:1px}#chon:focus-visible+#tha,button:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid var(--nhan);outline-offset:2px}
+#ds{list-style:none;margin:0;padding:0}#ds li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--vien);overflow-wrap:anywhere}#ds button{background:none;border:0;color:var(--do);font:inherit;cursor:pointer;padding:6px 10px}
+fieldset{border:0;padding:0;margin:24px 0 14px}legend{font-weight:600;padding:0;margin-bottom:8px}.ba{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ba label{border:1px solid var(--vien);background:var(--giay);border-radius:10px;padding:12px;cursor:pointer;display:block}.ba input{accent-color:var(--nhan)}.ba small{display:block;color:var(--phu);line-height:1.4;margin-top:4px}.ba label:has(:checked){border-color:var(--nhan);background:var(--nhat);box-shadow:inset 0 0 0 1px var(--nhan)}.ba label:has(:focus-visible){outline:3px solid var(--nhan);outline-offset:2px}
+@media(max-width:560px){.ba{grid-template-columns:1fr}}.dong{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--vien);background:var(--giay);color:var(--muc)}
+#chay{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:var(--nhan);color:var(--nhanchu);font-family:inherit;font-size:18px;font-weight:600;cursor:pointer}#chay:disabled{opacity:.5;cursor:default}progress{width:100%;accent-color:var(--nhan);margin-top:12px}#bao{color:var(--do)}
+.kq{background:var(--giay);border:1px solid var(--vien);border-radius:10px;padding:16px 18px;margin-top:18px}.kq h3{margin:0 0 4px;font-size:18px;overflow-wrap:anywhere}.tai{display:inline-block;background:var(--nhan);color:var(--nhanchu);text-decoration:none;font-weight:600;padding:10px 16px;border-radius:8px;margin-bottom:12px}.loi{background:var(--donen);border-radius:8px;padding:12px;margin-bottom:12px;overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td{padding:5px 8px 5px 0;vertical-align:top;border-top:1px solid var(--vien)}code{font:14px/1.5 Consolas,monospace;overflow-wrap:anywhere}summary{cursor:pointer;padding:4px 0}
+.luu{margin-top:34px;font-size:15px;color:var(--phu)}.luu li{margin-bottom:6px}
+</style></head><body><main>
+<h1>Đổi công thức trong file Word</h1><p class="phu">LaTeX, Equation và MathType đổi qua lại. File được xử lý ngay trên máy, không gửi đi đâu, không giới hạn số lượt.</p>
+<input type="file" id="chon" accept=".docx" multiple><label for="chon" id="tha"><b>Kéo file .docx vào đây hoặc bấm để chọn</b><span class="phu">Chọn được nhiều file cùng lúc</span></label><p id="bao" role="status"></p><ul id="ds"></ul>
+<fieldset><legend>Đổi tất cả công thức thành</legend><div class="ba">
+<label><input type="radio" name="to" value="mathtype" checked> <b>MathType</b><small>Bấm đúp để sửa, máy cần cài MathType</small></label>
+<label><input type="radio" name="to" value="equation"> <b>Equation</b><small>Công thức có sẵn của Word</small></label>
+<label><input type="radio" name="to" value="latex"> <b>LaTeX</b><small>Dạng $…$ để đưa vào .tex, V17</small></label></div></fieldset>
+<div class="dong" id="ohv" hidden><input type="checkbox" id="heva"><label for="heva">Viết hệ bằng <code>\heva</code>, <code>\hoac</code> (gói ex_test)</label></div>
+<div class="dong"><label for="co">Cỡ chữ công thức</label><select id="co"><option value="0">Theo chữ xung quanh</option><option>11</option><option>12</option><option>13</option><option>14</option></select></div>
+<button id="chay" type="button"></button><progress id="tien" hidden></progress><div id="kq" aria-live="polite"></div>
+<div class="luu"><p>Lưu ý:</p><ul><li>File gốc không bị thay đổi, bản mới tải về có thêm đuôi tên.</li><li>Công thức nào chưa đổi được sẽ giữ nguyên và hiện trong danh sách cần xem lại.</li><li>Màu và chỉnh vị trí tay bên trong công thức sẽ mất. Bảng có kẻ khung khi đổi sang Equation sẽ mất đường kẻ.</li><li>Chữ Việt có dấu trong công thức MathType hiện và in đúng, nhưng khi bấm đúp sửa có thể bị lỗi phông.</li></ul></div>
+</main><script>/*MA*/</script></body></html>

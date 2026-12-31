@@ -182,7 +182,7 @@ footer{text-align:center;font-size:12px;color:var(--ink-3);padding:0 16px 20px}
 <body data-view="split">
 <header class="top">
   <div class="logo" aria-hidden="true">∑</div>
-  <div class="brand"><h1>MathDoc</h1><p>Chuyển đề Toán từ PDF/ảnh sang Word có công thức Equation</p></div>
+  <div class="brand"><h1>MathDoc</h1><p>Chuyển đề Toán từ PDF/ảnh sang Word, công thức Equation hoặc MathType</p></div>
   <div class="spacer"></div>
   <a class="dctt-home" id="dcttHome" href="/congcu/" hidden>← Tất cả công cụ</a>
   <div class="note" id="topNote">File được gửi thẳng từ trình duyệt đến Gemini bằng key của bạn.<br>Không qua máy chủ trung gian.</div>
@@ -255,6 +255,7 @@ footer{text-align:center;font-size:12px;color:var(--ink-3);padding:0 16px 20px}
       </div>
       <label class="check"><input type="checkbox" id="cropFigures" checked> Tự cắt hình vẽ, đồ thị chèn vào Word</label>
       <label class="check"><input type="checkbox" id="refImages" checked> Gửi kèm ảnh trang để định vị hình chính xác hơn (PDF)</label>
+      <label class="check"><input type="checkbox" id="fastRead" checked> <span>Đọc nhanh: chia nhóm 4 trang, đọc song song <span class="muted">(khoá cá nhân; đề 12 trang tốn 3 lượt)</span></span></label>
       <label class="check"><input type="checkbox" id="relocate"> Định vị lại hình lần 2 (chính xác hơn, tốn thêm lượt gọi)</label>
       <details style="margin-top:10px">
         <summary>Yêu cầu bổ sung cho AI</summary>
@@ -276,7 +277,13 @@ footer{text-align:center;font-size:12px;color:var(--ink-3);padding:0 16px 20px}
           <select id="fontSize"><option>11</option><option selected>12</option><option>13</option><option>14</option></select></div>
       </div>
       <label class="check"><input type="checkbox" id="pageBreaks"> Ngắt trang theo trang gốc</label>
-      <div class="hint">Công thức xuất dạng Word Equation. Cần MathType thì mở file Word, chọn MathType → Convert Equations.</div>
+      <label for="mathFormat">Kiểu công thức</label>
+      <select id="mathFormat">
+        <option value="equation">Equation (có sẵn trong Word)</option>
+        <option value="mathtype">MathType (bấm đúp để sửa)</option>
+        <option value="latex">LaTeX dạng $…$</option>
+      </select>
+      <div class="hint">Chọn MathType thì máy cần cài MathType mới sửa được công thức. Đã có sẵn file Word? <a id="linkDoi" href="doi-cong-thuc/" target="_blank" rel="noopener">Đổi công thức trong file Word</a></div>
     </section>
 
     <section class="card">
