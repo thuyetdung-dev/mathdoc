@@ -13,14 +13,14 @@ export function layout(ast,pt=12){
   const rect=(x,y,w,h)=>({k:'r',x,y,w,h}), poly=(p)=>({k:'p',x:0,y:0,p:[p]});
   const glyph=(set,c,z)=>{const g=(F.p[set]||{})[c];if(!g)return null;return g.map(ct=>{const o=[];let x=0,y=0;for(let i=0;i<ct.length;i+=2){x+=ct[i];y+=ct[i+1];o.push([x*z/1000,y*z/1000]);}return o;});};
   function chr(n,l){const z=S[l],v=n.v,s=n.s;let b;
-    if(l>0&&/^['’′]$/.test(v)&&s!=='text'){const q=S[l-1];return box(.17*q,.36*q,0,[poly([[.015*q,.03*q],[.045*q,.02*q],[.165*q,.31*q],[.155*q,.345*q],[.12*q,.355*q],[.095*q,.33*q]])]);}
+    if(l>0&&/^['’′]$/.test(v)&&s!=='text'){const q=S[l-1];return box(.22*q,.36*q,0,[poly([[.015*q,.03*q],[.045*q,.02*q],[.165*q,.31*q],[.155*q,.345*q],[.12*q,.355*q],[.095*q,.33*q]])]);}
     const ital=(s==='var'||s==='boldit'),bold=(s==='bold'||s==='boldit');const key=bold?(ital?'z':'b'):ital?'i':'r';
-    if(s==='bb'||s==='cal'||s==='frak'){const m=(F.m[s]||{})[v];if(m)return box(m[0]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000),[{k:'p',x:0,y:0,p:glyph(s,v,z)}]);}
+    if(s==='bb'||s==='cal'||s==='frak'){const m=(F.m[s]||{})[v];if(m)return box(m[0]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000),[{k:'p',g:1,x:0,y:0,p:glyph(s,v,z)}]);}
     if(v in GRPOS){const it=/[α-ωϕϑϖ]/.test(v),c=GRPOS[v],m=F.m.i[v]||F.m.r[v]||[500,0,0,0,660];b=box(GW[String.fromCharCode(c)]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000));b.it.push({k:'t',x:0,y:0,f:'Symbol',c,z,i:it,b:bold,u:v});b.ic=it?.04*z:0;return b;}
     let vv=v==='-'&&s!=='text'?'−':v;
     if(vv in SYMPOS&&!(s==='text'&&vv.charCodeAt(0)<128)){const c=SYMPOS[vv],m=F.m.r[vv]||[549,0,0,0,506];b=box((SW[c]||549)*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000));b.it.push({k:'t',x:0,y:0,f:'Symbol',c,z,u:vv});}
     else if(vv.length===1&&vv.charCodeAt(0)<127&&F.m[key][vv]){const m=F.m[key][vv];b=box(m[0]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000));if(vv!==' ')b.it.push({k:'t',x:0,y:0,f:'Times New Roman',c:vv.charCodeAt(0),z,i:ital,b:bold,u:vv});if(ital)b.ic=Math.max(0,(m[3]-m[0])*z/1000);}
-    else{const st=(F.p[key]||{})[vv]?key:(F.p.r[vv]?'r':null);if(!st){throw Error('Chưa có nét vẽ cho kí tự '+vv);}const m=F.m[st][vv];b=box(m[0]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000),[{k:'p',x:0,y:0,p:glyph(st,vv,z)}]);}
+    else{const st=(F.p[key]||{})[vv]?key:(F.p.r[vv]?'r':null);if(!st){throw Error('Chưa có nét vẽ cho kí tự '+vv);}const m=F.m[st][vv];b=box(m[0]*z/1000,m[4]*z/1000,Math.max(0,-m[2]*z/1000),[{k:'p',g:1,x:0,y:0,p:glyph(st,vv,z)}]);}
     if(n.not){b.it.push(poly([[b.w*.2,-.18*z],[b.w*.2+.05*z,-.18*z],[b.w*.8,.62*z],[b.w*.8-.05*z,.62*z]]));}
     return b;}
   // ngoặc co giãn
@@ -40,10 +40,10 @@ export function layout(ast,pt=12){
       if(n.t==='sp'){b.w+=({thin:.17,med:.22,thick:.28,quad:1,qquad:2,neg:-.17,space:.25}[n.w]||0)*z;continue;}
       if(n.t==='prime'||n.t==='scr'){const q=n.t==='prime'?{sup:{t:'row',c:[...Array(n.n)].map(()=>({t:'ch',v:"'",s:'func'}))}}:n;scr(b,q,l,last);continue;}
       let a=node(n,l),k='ord';
-      if(n.t==='ch'&&n.s!=='text'){if(REL.test(n.v))k='rel';else if(BIN.test(n.v))k=(prev==='open'||prev==='rel'||prev==='bin'||prev==='punct')?'open':'bin';else if(/[,;]/.test(n.v))k='punct';else if(/[([{]/.test(n.v))k='open';}
+      if(n.t==='ch'&&n.s!=='text'){if(REL.test(n.v))k='rel';else if(BIN.test(n.v))k=(prev==='open'||prev==='rel'||prev==='bin'||prev==='punct')?'open':'bin';else if(/[,;]/.test(n.v)||n.v===':'&&i)k='punct';else if(/[([{]/.test(n.v))k='open';}
       else if(n.t==='big')k='op';
       const fn=n.t==='ch'&&n.s==='func'&&/[a-z]/.test(n.v);
-      let g=0;if(l===0||k==='rel'&&l===0){if(k==='rel'&&prev!=='open')g=.25;else if(k==='bin')g=.17;if(prev==='rel'&&k!=='rel')g=Math.max(g,.25);if(prev==='bin')g=Math.max(g,.17);}
+      let g=0;if(l===0||k==='rel'&&l===0){if(k==='rel'&&prev!=='open')g=.25;else if(k==='bin')g=.2;if(prev==='rel'&&k!=='rel')g=Math.max(g,.25);if(prev==='bin')g=Math.max(g,.2);}
       if(prev==='punct'&&!(/\d/.test(n.v)&&c[i-1]&&c[i-1].v===','&&c[i-2]&&/\d/.test(c[i-2].v)))g=Math.max(g,.12);
       if(fn&&prev==='ord'&&b.w)g=Math.max(g,.14);if(prev==='fn'&&!fn&&k==='ord'&&!(n.t==='ch'&&n.v==='(')&&n.t!=='fence')g=Math.max(g,.14);
       if(b.w)b.w+=g*z;if(k==='bin'||k==='rel'){}
@@ -55,12 +55,12 @@ export function layout(ast,pt=12){
     const ic=last&&last.ic||0,x=b.w+.03*z;if(u)put(b,u,x,yu-g);if(v)put(b,v,x+ic,yv+g);b.w=x+Math.max(u?u.w:0,v?v.w+ic:0)+.02*z;}
   function stack(rows,l,align,gap){const z=S[l],bs=rows.map(r=>row(r,l)),w=Math.max(...bs.map(b=>b.w));const b=box(w);let y=0;const ys=[];bs.forEach((q,i)=>{if(i){y-=Math.max(1.25*z,bs[i-1].d+q.h+gap*z);}ys.push(y);});
     const H=bs[0].h,D=-ys[ys.length-1]+bs[bs.length-1].d,sh=.25*z-(H-D)/2;bs.forEach((q,i)=>put(b,q,align===2?(w-q.w)/2:align===3?w-q.w:0,ys[i]+sh));return b;}
-  function arrow(w,z,dir,y){const t=Math.max(.04*z,.5),k=.17*z,p=[];const r=[{k:'r',x:0,y:y-t/2,w,h:t}];if(dir&1)r.push(poly([[w,y],[w-k,y+k*.55],[w-k*.7,y],[w-k,y-k*.55]]));if(dir&2)r.push(poly([[0,y],[k,y+k*.55],[k*.7,y],[k,y-k*.55]]));return r;}
+  function arrow(w,z,dir,y){const t=Math.max(.045*z,.55),k=Math.min(.24*z,w*.6),h=.1*z,r=[{k:'r',x:dir&2?k*.6:0,y:y-t/2,w:w-(dir&1?k*.6:0)-(dir&2?k*.6:0),h:t}];if(dir&1)r.push(poly([[w,y],[w-k,y+h],[w-k*.75,y],[w-k,y-h]]));if(dir&2)r.push(poly([[0,y],[k,y+h],[k*.75,y],[k,y-h]]));return r;}
   function node(n,l){const z=S[l],T=Math.max(.045*z,.5);switch(n.t){
     case'row':return row(n,l);
     case'ch':return chr(n,l);
     case'frac':{const m=n.small?Math.min(2,l+1):l;const a=row(n.n,m),e=row(n.d,m);if(n.slash){const sl=chr({v:'/',s:'func'},l);return hbox([a,sl,e]);}
-      const w=Math.max(a.w,e.w)+.16*z,b=box(w+.12*z),ax=.25*z;put(b,a,.06*z+(w-a.w)/2,ax+T/2+a.d+.13*z);put(b,e,.06*z+(w-e.w)/2,ax-T/2-e.h-.13*z);b.it.push(rect(.06*z,ax-T/2,w,T));return b;}
+      const w=Math.max(a.w,e.w)+.16*z,b=box(w+.2*z),ax=.25*z;put(b,a,.1*z+(w-a.w)/2,ax+T/2+a.d+.13*z);put(b,e,.1*z+(w-e.w)/2,ax-T/2-e.h-.13*z);b.it.push(rect(.1*z,ax-T/2,w,T));return b;}
     case'sqrt':{const e=row(n.e,l),h=Math.max(e.h,.62*z)+.12*z,d=e.d+.06*z,b=box();let x0=0;if(n.i&&n.i.c.length){const i=row(n.i,2);x0=Math.max(0,i.w-.22*z);put(b,i,Math.max(0,.22*z-i.w),(h-d)/2+.12*z);}
       const s=.5*z,y=(h+T+d)*.5-d;b.it.push(poly([[x0+.02*z,y-.06*z],[x0+.15*z,y+.02*z],[x0+.29*z,-d+.16*z],[x0+s-T*.9,h+T],[x0+s,h+T],[x0+s,h],[x0+.3*z,-d],[x0+.27*z,-d],[x0+.12*z,y-.05*z],[x0+.03*z,y-.09*z]]));
       b.it.push(rect(x0+s-T*.6,h,e.w+.1*z,T));put(b,e,x0+s+.02*z,0);b.w=x0+s+e.w+.12*z;b.h=Math.max(b.h,h+T);b.d=Math.max(b.d,d);return b;}
@@ -76,7 +76,7 @@ export function layout(ast,pt=12){
     case'acc':{const e=row(n.e,l),a=n.a,b=box(Math.max(e.w,.38*z));const x=(b.w-e.w)/2;put(b,e,x,0);const sk=(e.ic||0)*.5+(rowOf(n.e).c.length===1&&rowOf(n.e).c[0].s==='var'?.05*z:0),W=b.w,h=Math.max(e.h,.45*z);
       const add=(it,y)=>{b.it.push(...it.map(q=>({...q,x:q.x+(W<.7*z?sk:0)})));b.h=Math.max(b.h,y);};
       const d={vec:1,lvec:2,lrvec:3,rharp:1,lharp:2}[a];
-      if(d)add(arrow(W,z,d,h+.16*z),h+.27*z); else if(a==='uvec'||a==='ulvec'){b.it.push(...arrow(W,z,a==='uvec'?1:2,-e.d-.14*z));b.d=e.d+.25*z;}
+      if(d)add(arrow(W,z,d,h+.21*z),h+.33*z); else if(a==='uvec'||a==='ulvec'){b.it.push(...arrow(W,z,a==='uvec'?1:2,-e.d-.14*z));b.d=e.d+.25*z;}
       else if(a==='bar'||a==='dbar'||a==='mbar'){add([rect(.02*z,h+.08*z,W-.04*z,T)],h+.08*z+T);if(a==='dbar')add([rect(0,h+.17*z,W,T)],h+.17*z+T);}
       else if(a==='ubar'||a==='uubar'){b.it.push(rect(0,-e.d-.09*z-T,W,T));b.d=e.d+.09*z+T;if(a==='uubar'){b.it.push(rect(0,-e.d-.18*z-T,W,T));b.d+=.09*z;}}
       else if(a==='hat'){const w=Math.max(.3*z,W*.9),x0=(W-w)/2,y=h+.05*z,k=Math.min(.24*z,.12*z+w*.05);add([poly([[x0,y],[W/2,y+k],[x0+w,y],[x0+w,y+T*.5],[W/2,y+k+T*1.7],[x0,y+T*.5]])],y+k+T*1.7);}
@@ -103,13 +103,17 @@ export function toWMF(b,pad=1){ // đơn vị 1/32 pt như MathType
   const recs=[];let mx=0;const rec=(fn,ws)=>{const a=[3+ws.length,0,fn,...ws];mx=Math.max(mx,a.length);recs.push(a);};
   const str=s=>{const o=[...s].map(c=>c.charCodeAt(0));if(o.length&1)o.push(0);const w=[];for(let i=0;i<o.length;i+=2)w.push(o[i]|o[i+1]<<8);return w;};
   rec(0x102,[1,0]);rec(0x12e,[0x18,0]);rec(0x106,[2]);rec(0x20b,[0,0]);rec(0x20c,[H,W]);
-  rec(0x2fc,[0,0,0,0]);rec(0x2fa,[5,0,0,0,0]);rec(0x12d,[0]);rec(0x12d,[1]);const fonts={};let nh=2,cur=null;
+  rec(0x2fc,[0,0,0,0]);rec(0x2fa,[5,0,0,0,0]);rec(0x2fa,[0,4,0,0,0]);rec(0x12d,[0]);rec(0x12d,[1]);const fonts={},pens={};let nh=3,cur=null,pen=1;
+  const usePen=h=>{if(pen!==h){rec(0x12d,[h]);pen=h;}};
   const items=[...b.it].sort((a,c)=>(a.k==='t'?0:1)-(c.k==='t'?0:1));
   for(const q of items){
     if(q.k==='t'){const k=[q.f,q.z.toFixed(2),!!q.i,!!q.b].join();if(!(k in fonts)){fonts[k]=nh++;rec(0x2fb,[(-Math.round(q.z*U))&0xffff,0,0,0,q.b?700:400,q.i?1:0,(q.f==='Symbol'?2:0)<<8|0,0,0,...str((q.f+'\0'.repeat(32)).slice(0,32))]);}
       if(cur!==k){rec(0x12d,[fonts[k]]);cur=k;}rec(0x521,[1,q.c,Y(q.y)&0xffff,X(q.x)&0xffff]);}
-    else if(q.k==='r'){const x0=X(q.x),x1=Math.max(x0+1,X(q.x+q.w)),y0=Y(q.y+q.h),y1=Math.max(y0+1,Y(q.y));rec(0x324,[4,x0,y0,x1,y0,x1,y1,x0,y1].map(v=>v&0xffff));}
-    else{const ps=q.p.map(ct=>ct.map(([x,y])=>[X(x+q.x)&0xffff,Y(y+q.y)&0xffff]));if(ps.length===1)rec(0x324,[ps[0].length,...ps[0].flat()]);else rec(0x538,[ps.length,...ps.map(p=>p.length),...ps.flat(2)]);}
+    else if(q.k==='r'){ // thước kẻ: đường thẳng qua tâm, bề dày = cạnh ngắn; thụt hai đầu nửa bề dày vì đầu bút tròn
+      const hz=q.w>=q.h,t=Math.max(12,Math.round(Math.min(q.w,q.h)*U)),e=t>>1;if(!(t in pens)){pens[t]=nh++;rec(0x2fa,[0,t,0,0,0]);}usePen(pens[t]);
+      let a,b2;if(hz){const y=Y(q.y+q.h/2);a=[X(q.x)+e,y];b2=[Math.max(X(q.x)+e+1,X(q.x+q.w)-e),y];}else{const x=X(q.x+q.w/2);a=[x,Y(q.y+q.h)+e];b2=[x,Math.max(Y(q.y+q.h)+e+1,Y(q.y)-e)];}
+      rec(0x214,[a[1]&0xffff,a[0]&0xffff]);rec(0x213,[b2[1]&0xffff,b2[0]&0xffff]);}
+    else{usePen(q.g?1:2);const ps=q.p.map(ct=>ct.map(([x,y])=>[X(x+q.x)&0xffff,Y(y+q.y)&0xffff]));if(ps.length===1)rec(0x324,[ps[0].length,...ps[0].flat()]);else rec(0x538,[ps.length,...ps.map(p=>p.length),...ps.flat(2)]);}
   }
   rec(0,[]);const n=recs.reduce((a,r)=>a+r.length,0)+9,o=new Uint8Array(22+n*2),dv=new DataView(o.buffer);
   const hd=[0xCDD7,0x9AC6,0,0,0,W,H,72*U,0,0];let ck=0;hd.forEach((v,i)=>{ck^=v;dv.setUint16(i*2,v,true);});dv.setUint16(20,ck,true);
