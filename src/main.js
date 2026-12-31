@@ -1,6 +1,7 @@
 import temml from 'temml';
 import { FIG_RE, parseBlocks } from './md.js';
 import { buildDocx } from './docx.js';
+import { VERSION, VERSION_DATE, CHANGES } from './version.js';
 import { pageGroups, groupPrompt, keepPages, runPool, PARALLEL } from './chunk.js';
 import { listModels, generate, relocate, pickAuto, fallbackChain, dcttInfo, DCTT_MAX_IMAGES, DCTT_MAX_PDF } from './gemini.js';
 import { initKeyCheck } from './keycheck-ui.js';
@@ -617,7 +618,16 @@ function setView(v) {
   LS.set('view', v);
 }
 
+function initVersion() {
+  const preview = /-git-/.test(location.hostname);           // địa chỉ xem thử của Vercel
+  $('#ver').textContent = `v${VERSION}${preview ? ' · xem thử' : ''}`;
+  $('#verList').innerHTML = CHANGES.map(([v, d, t]) => `<li><b>v${v}</b> (${d}): ${escapeHtml(t)}</li>`).join('');
+  $('#ver').addEventListener('click', () => $('#verDlg').showModal());
+  log(`MathDoc phiên bản ${VERSION} (${VERSION_DATE})${preview ? ' – bản xem thử' : ''}.`);
+}
+
 function init() {
+  initVersion();
   initSettings(); initDrop(); initDctt();
   $('#btnRun').addEventListener('click', run);
   $('#btnStop').addEventListener('click', () => state.abort?.abort());
