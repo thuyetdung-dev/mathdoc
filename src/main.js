@@ -178,6 +178,7 @@ async function refreshDctt() {
 async function initDctt() {
   if (ON_DCTT) {
     $('#dcttHome').hidden = false;
+    $('#linkDoi').href = 'https://mathdoc.vercel.app/doi-cong-thuc/';      // trang này chỉ có trên bản Vercel
     $('#schoolOpt').hidden = true;                                   // khoá chung kiểu Vercel không có ở đây
     $('#topNote').innerHTML = 'Công cụ của Đỉnh Cao Trí Tuệ.<br>Dùng AI của tổ hoặc khoá Gemini riêng.';
     if (keyMode() === 'school') { document.querySelector('input[name="keyMode"][value="personal"]').checked = true; document.querySelector('input[name="keyMode"][value="personal"]').dispatchEvent(new Event('change')); }
@@ -545,7 +546,7 @@ async function exportWord() {
   const md = $('#editor').value;
   if (!md.trim()) return toast('Chưa có nội dung để xuất.');
   const base = $('#outName').value.trim() || 'tai-lieu';
-  const opts = { fontName: $('#fontName').value, fontSize: +$('#fontSize').value || 12, pageBreaks: $('#pageBreaks').checked };
+  const opts = { fontName: $('#fontName').value, fontSize: +$('#fontSize').value || 12, pageBreaks: $('#pageBreaks').checked, mathFormat: $('#mathFormat').value };
   // có lời giải và đang bật "tách riêng" → 2 file: đề sạch + đáp án
   const { exam, answer } = splitExamAnswer(md);
   const files = answer && $('#splitAnswer').checked
@@ -559,6 +560,7 @@ async function exportWord() {
       download(blob, f.name);
       log(`Đã xuất Word${f.label ? ' (' + f.label + ')' : ''} – ${f.name}: ${stats.formulas} công thức, ${stats.images} hình, ${stats.tables} bảng.`, 'ok');
       errors = errors.concat(stats.mathErrors);
+      if (stats.asEquation.length) log(`${stats.asEquation.length} công thức chưa đổi được sang MathType nên để dạng Equation: ${stats.asEquation.slice(0, 5).map(t => '$' + t + '$').join('  ')}`, 'warn');
     }
     if (errors.length) {
       log(`${errors.length} công thức lỗi cú pháp được giữ nguyên dạng chữ đỏ: ${errors.slice(0, 5).map(t => '$' + t + '$').join('  ')}`, 'warn');
@@ -582,7 +584,7 @@ function init() {
   $('#btnSolve').addEventListener('click', solveExam);
   $('#splitAnswer').checked = LS.get('splitAnswer', '1') === '1';
   $('#splitAnswer').addEventListener('change', () => LS.set('splitAnswer', $('#splitAnswer').checked ? '1' : '0'));
-  for (const id of ['solveLayout', 'solveDetail']) { $('#' + id).value = LS.get(id, $('#' + id).value); $('#' + id).addEventListener('change', () => LS.set(id, $('#' + id).value)); }
+  for (const id of ['mathFormat', 'solveLayout', 'solveDetail']) { $('#' + id).value = LS.get(id, $('#' + id).value); $('#' + id).addEventListener('change', () => LS.set(id, $('#' + id).value)); }
   $('#btnMd').addEventListener('click', () => download(new Blob([$('#editor').value], { type: 'text/markdown' }), ($('#outName').value.trim() || 'tai-lieu') + '.md'));
   $('#btnCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#editor').value); toast('Đã sao chép Markdown'); } catch { toast('Trình duyệt chặn sao chép'); } });
   let t;

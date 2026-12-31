@@ -1,0 +1,2 @@
+font.json chứa nét chữ rút từ Liberation Serif (giấy phép SIL OFL 1.1) và STIXGeneral (STIX Font License),
+dùng để vẽ hình hiển thị của công thức MathType.

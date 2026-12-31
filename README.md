@@ -38,3 +38,8 @@ Mục “4. Giải đề (AI)”: sau khi chuyển đổi (hoặc dán đề và
 - Cách trình bày: đáp án + lời giải cuối đề / lời giải ngay sau mỗi câu / chỉ bảng đáp án.
 - Bảng đáp án tự dựng theo cấu trúc đề: Phần I (A–D), Phần II (Đ/S từng ý), Phần III (số).
 - Giải lại sẽ thay lời giải cũ. Lời giải do AI tạo, cần kiểm tra trước khi dùng; mô hình “Pro” giải chính xác hơn.
+
+## Kiểu công thức khi xuất Word
+Mục “3. Định dạng Word” → “Kiểu công thức”: Equation (mặc định), MathType, hoặc LaTeX `$…$`.
+- MathType: tạo thẳng đối tượng MathType trên trình duyệt, không cần máy chủ (`src/mathtype.js`, `src/congthuc/`). Công thức nào chưa hỗ trợ sẽ để dạng Equation và báo trong nhật ký.
+- Trang `/doi-cong-thuc/`: đổi công thức trong file .docx có sẵn giữa LaTeX, Equation, MathType.
