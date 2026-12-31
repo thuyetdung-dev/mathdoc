@@ -57,6 +57,7 @@ export function fallbackChain(first, models = []) {
 }
 
 async function streamOnce({ conn, key, model, body, onText, signal }) {
+  const t0 = performance.now();
   const r = conn.mode === 'school'
     ? await fetch('/api/gemini', {
         method: 'POST', signal,
@@ -71,7 +72,7 @@ async function streamOnce({ conn, key, model, body, onText, signal }) {
   if (!r.ok) throw await readError(r);
   const reader = r.body.getReader();
   const dec = new TextDecoder();
-  let buf = '', text = '', finish = '';
+  let buf = '', text = '', finish = '', first = 0, thoughts = 0;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -84,15 +85,16 @@ async function streamOnce({ conn, key, model, body, onText, signal }) {
       if (!payload || payload === '[DONE]') continue;
       let j; try { j = JSON.parse(payload); } catch { continue; }
       if (j.error) throw new Error(`${j.error.code || ''} ${j.error.status || ''}: ${j.error.message}`);
+      if (j.usageMetadata?.thoughtsTokenCount) thoughts = j.usageMetadata.thoughtsTokenCount;
       const c = j.candidates?.[0];
       const t = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-      if (t) { text += t; onText?.(text); }
+      if (t) { first ||= performance.now(); text += t; onText?.(text); }
       if (c?.finishReason) finish = c.finishReason;
       if (j.promptFeedback?.blockReason) throw new Error('Nội dung bị chặn: ' + j.promptFeedback.blockReason);
     }
   }
   if (!text.trim()) throw new Error(`Gemini không trả về nội dung (finishReason: ${finish || 'không rõ'}).`);
-  return { text, finishReason: finish };
+  return { text, finishReason: finish, thoughts, waitSec: ((first || performance.now()) - t0) / 1000, totalSec: (performance.now() - t0) / 1000 };
 }
 
 /**
@@ -144,7 +146,15 @@ async function dcttGenerate({ parts, onText, signal }) {
   return { text, finishReason: tail.some(m => m.startsWith('TRUNCATED')) ? 'MAX_TOKENS' : 'STOP', keyIndex: 0, model: 'AI của tổ' };
 }
 
-export async function generate({ conn, models, parts, maxOutputTokens, onText, onLog, signal }) {
+/** Chép lại tài liệu không cần suy luận sâu: đặt mức suy nghĩ thấp để có kết quả sớm. Mô hình lạ → để mặc định. */
+export function quickThinking(model) {
+  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: 'low' };
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+  return null;
+}
+
+/** quick = true: việc chép/định vị hình; bỏ trống khi giải đề để Gemini suy nghĩ đầy đủ. */
+export async function generate({ conn, models, parts, maxOutputTokens, onText, onLog, signal, quick }) {
   if (conn.mode === 'dctt') return dcttGenerate({ parts, onText, signal });
   const body = {
     contents: [{ role: 'user', parts }],
@@ -156,13 +166,15 @@ export async function generate({ conn, models, parts, maxOutputTokens, onText, o
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
     let busyRetries = 0;
+    let thinking = quick ? quickThinking(model) : null;
     for (let k = 0; k < keys.length; k++) {
       try {
-        const res = await streamOnce({ conn, key: keys[k], model, body, onText, signal });
+        const res = await streamOnce({ conn, key: keys[k], model, onText, signal, body: thinking ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: thinking } } : body });
         return { ...res, keyIndex: no(k) - 1, model };
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         lastErr = e;
+        if (thinking && /thinking/i.test(e.message)) { thinking = null; k--; continue; }      // mô hình không nhận mức suy nghĩ này → gọi lại như thường
         const who = conn.mode === 'school' ? 'Khoá chung' : `Khoá #${no(k)}`;
         onLog?.(`${who} · ${model}: ${shortMsg(e.message)}`);
         if (MODEL_MISSING.test(e.message)) break;                       // model gone → next model
@@ -193,7 +205,7 @@ Trả về DUY NHẤT một mảng JSON dạng [{"id":1,"box_2d":[ymin,xmin,ymax
 Danh sách hình:
 ${figures.map(f => `- id ${f.id}: ${f.alt || 'hình'} (${f.box.every(v => !v) ? `chưa rõ vị trí, hãy tự tìm trên trang${f.hint ? `; nội dung: ${f.hint}` : ''}` : `vị trí gợi ý ${f.box.join(',')}`})`).join('\n')}`;
   const { text } = await generate({
-    conn, models: [model], signal,
+    conn, models: [model], signal, quick: true,
     parts: [{ inline_data: { mime_type: 'image/jpeg', data: pageDataUrl.split(',')[1] } }, { text: prompt }],
   });
   const m = text.match(/\[[\s\S]*\]/);
