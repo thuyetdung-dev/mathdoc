@@ -1,5 +1,6 @@
 // Mỗi lần cập nhật: thêm một dòng ở ĐẦU danh sách. Số đầu tiên là phiên bản đang chạy.
 export const CHANGES = [
+  ['2.4', '31/12/2026', 'Phần đầu đề thi tự trình bày 2 cột theo mẫu của Sở, có khung “Đề chính thức” và khung “Mã đề”.'],
   ['2.3', '31/12/2026', 'Sửa công thức MathType bị mất mũi tên vectơ, gạch phân số, ngoặc khi xem trên màn hình Word.'],
   ['2.2', '31/12/2026', 'Gemini đọc đề nhanh hơn (giảm mức suy nghĩ); nhật ký ghi thời gian chờ và viết; hiện số phiên bản.'],
   ['2.1', '31/12/2026', 'Sửa lỗi mất hình khi mô tả có ngoặc vuông; bỏ mã HTML lọt vào Word; cột bảng rộng theo chữ.'],

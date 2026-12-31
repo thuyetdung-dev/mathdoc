@@ -5,6 +5,7 @@ import { mml2omml } from 'mathml2omml';
 import { parseBlocks } from './md.js';
 import { autoFence, prepMathml, fixOmml } from './mathfix.js';
 import { mathTypeWriter } from './mathtype.js';
+import { groupHeader, styleHead, infoField } from './daude.js';
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
@@ -135,6 +136,39 @@ function imageXml(rid, idn, cx, cy, name) {
     `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 }
 
+// ---- đầu đề thi hai cột: đơn vị + khung ĐỀ CHÍNH THỨC | tên kỳ kiểm tra; họ tên + khung mã đề ----
+const HEAD_COLS = [3560, 2458, 3620];                 // hàng 1: cột 1 | cột 2+3 – hàng 2: cột 1+2 | cột 3
+const HEAD_COLOR = '44546A';
+function headerXml(h, stats) {
+  const pt = stats.pt;
+  const par = (inner, ppr) => `<w:p><w:pPr>${ppr}</w:pPr>${inner}</w:p>`;
+  const sp = (before, after) => `<w:spacing w:before="${before}" w:after="${after}" w:line="252" w:lineRule="auto"/>`;
+  const text = inl => inlineXml(styleHead(inl), stats);
+  // khung = viền đoạn văn, thụt hai bên cho vừa chữ → gõ sửa trực tiếp trong Word được
+  const box = (inl, colW, size) => {
+    const chars = inl.reduce((n, t) => n + (t.t === 'text' ? t.s.length : mathChars(t.tex)), 0);
+    const w = Math.min(colW - 200, chars * size * 13.5 + 420), ind = Math.round((colW - w) / 2);
+    const bd = ['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="single" w:sz="8" w:space="${s === 'top' || s === 'bottom' ? 3 : 4}" w:color="000000"/>`).join('');
+    const inner = inl.map(t => t.t === 'text' ? runXml(t.s, { b: true, color: HEAD_COLOR, size: Math.round(size * 2) }) : inlineXml([t], stats)).join('');
+    return par(inner, `<w:pBdr>${bd}</w:pBdr>${sp(100, 120)}<w:ind w:left="${ind}" w:right="${ind}"/><w:jc w:val="center"/>`);
+  };
+  const cell = (w, span, inner) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ''}</w:tcPr>${inner || par('', sp(0, 0))}</w:tc>`;
+  const [a, b, c] = HEAD_COLS;
+  const left = h.left.map(x => x.kind === 'box' ? box(x.inl, a, pt) : par(text(x.inl), sp(0, 20) + '<w:jc w:val="center"/>')).join('');
+  const rule = par('', `<w:pBdr><w:top w:val="single" w:sz="6" w:space="1" w:color="000000"/></w:pBdr><w:spacing w:before="60" w:after="0" w:line="120" w:lineRule="exact"/><w:ind w:left="1100" w:right="1100"/>`);
+  const right = h.right.map(x => par(text(x.inl), sp(0, 20) + '<w:jc w:val="center"/>')).join('') + rule;
+  let rows = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(a, 1, left)}${cell(b + c, 2, right)}</w:tr>`;
+  if (h.info.length || h.code) {
+    const info = h.info.map((inl, j) => {
+      const f = infoField(inl);
+      return par(inlineXml(f.label, stats) + (f.dots ? TAB_RUN : ''), `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="5400"/></w:tabs>${sp(j ? 20 : 120, 20)}`);
+    }).join('');
+    rows += `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(a + b, 2, info)}${cell(c, 1, h.code ? box(h.code, c, pt + 1) : '')}</w:tr>`;
+  }
+  return '<w:tbl><w:tblPr><w:tblW w:w="' + (a + b + c) + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
+    HEAD_COLS.map(w => `<w:gridCol w:w="${w}"/>`).join('') + `</w:tblGrid>${rows}</w:tbl>` + pXml('', { spacingAfter: 0 });
+}
+
 function dataUrlToBytes(u) {
   const b64 = u.split(',')[1];
   const bin = atob(b64);
@@ -150,7 +184,7 @@ function dataUrlToBytes(u) {
 export async function buildDocx(markdown, images, opts = {}) {
   const fontName = opts.fontName || 'Times New Roman';
   const fontSize = Math.round((opts.fontSize || 12) * 2);
-  const blocks = parseBlocks(markdown);
+  const blocks = opts.examHeader === false ? parseBlocks(markdown) : groupHeader(parseBlocks(markdown));
   const zip = new JSZip();
   const rels = [];
   const stats = { formulas: 0, images: 0, tables: 0, mathErrors: [], asEquation: [], mathFormat: opts.mathFormat || 'equation', pt: fontSize / 2, mt: mathTypeWriter(zip, rels) };
@@ -164,6 +198,7 @@ export async function buildDocx(markdown, images, opts = {}) {
       firstPage = false;
       continue;
     }
+    if (b.type === 'dethi') { body += headerXml(b, stats); continue; }
     if (b.type === 'hr') { body += pXml(''); continue; }
     if (b.type === 'heading') {
       body += `<w:p><w:pPr><w:pStyle w:val="Heading${Math.min(b.level, 3)}"/></w:pPr>${inlineXml(b.inl, stats, { pt: (fontSize + [8, 4, 2][Math.min(b.level, 3) - 1]) / 2 })}</w:p>`;
