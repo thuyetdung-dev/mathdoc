@@ -1,6 +1,7 @@
 import temml from 'temml';
 import { FIG_RE, parseBlocks } from './md.js';
 import { buildDocx } from './docx.js';
+import { VERSION, VERSION_DATE, CHANGES } from './version.js';
 import { pageGroups, groupPrompt, keepPages, runPool, PARALLEL } from './chunk.js';
 import { listModels, generate, relocate, pickAuto, fallbackChain, dcttInfo, DCTT_MAX_IMAGES, DCTT_MAX_PDF } from './gemini.js';
 import { initKeyCheck } from './keycheck-ui.js';
@@ -344,7 +345,7 @@ async function run() {
       const c = conn.keys ? { ...conn, keys: [...conn.keys.slice(shift), ...conn.keys.slice(0, shift)], keyNo: conn.keys.map((_, i) => (i + shift) % nk + 1) } : conn;
       const tag = many ? `[trang ${a}–${b}] ` : '';
       const res = await generate({
-        conn: c, models: chain, parts: partsFor(a, b), signal: state.abort.signal,
+        conn: c, models: chain, parts: partsFor(a, b), signal: state.abort.signal, quick: true,
         onLog: msg => { log(tag + msg, 'warn'); if (msg.startsWith('→')) $('#progressLabel').textContent = tag + msg.slice(2); },
         onText: t => {
           live[gi] = t;
@@ -358,7 +359,7 @@ async function run() {
       });
       done[gi] = true;
       const text = res.text.replace(/^```(?:markdown|md)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
-      log(`${tag}Gemini (${res.model}) trả về ${text.length.toLocaleString('vi-VN')} ký tự (${conn.mode === 'school' ? 'khoá chung' : conn.mode === 'dctt' ? 'AI của tổ' : 'khoá #' + (res.keyIndex + 1)}, finishReason ${res.finishReason || '—'}).`, 'ok');
+      log(`${tag}Gemini (${res.model}) trả về ${text.length.toLocaleString('vi-VN')} ký tự (${conn.mode === 'school' ? 'khoá chung' : conn.mode === 'dctt' ? 'AI của tổ' : 'khoá #' + (res.keyIndex + 1)}, finishReason ${res.finishReason || '—'}).` + (res.totalSec ? ` Chờ ${res.waitSec.toFixed(0)} giây, viết ${(res.totalSec - res.waitSec).toFixed(0)} giây${res.thoughts ? `, suy nghĩ ${res.thoughts.toLocaleString('vi-VN')} token` : ''}.` : ''), 'ok');
       if (res.finishReason === 'MAX_TOKENS') log(tag + 'Kết quả bị cắt do vượt giới hạn độ dài. Hãy giảm số trang mỗi lần.', 'err');
       if (!many) return { text, model: res.model };
       const kept = keepPages(text, a, b);
@@ -366,7 +367,11 @@ async function run() {
       live[gi] = kept.md;
       return { text: kept.md, model: res.model };
     };
-    const results = await runPool(groups, PARALLEL, readGroup);
+    // đồng hồ chờ: cho biết app vẫn đang chạy khi Gemini chưa trả chữ nào
+    const tRead = performance.now();
+    const clock = setInterval(() => { if (!live.some(Boolean)) $('#progressLabel').textContent = `Đang chờ Gemini trả lời… ${((performance.now() - tRead) / 1000).toFixed(0)} giây`; }, 1000);
+    let results;
+    try { results = await runPool(groups, PARALLEL, readGroup); } finally { clearInterval(clock); }
     for (const [gi, r] of results.entries()) {
       if (r.ok) continue;
       if (r.error.name === 'AbortError' || !many) throw r.error;
@@ -613,7 +618,16 @@ function setView(v) {
   LS.set('view', v);
 }
 
+function initVersion() {
+  const preview = /-git-/.test(location.hostname);           // địa chỉ xem thử của Vercel
+  $('#ver').textContent = `v${VERSION}${preview ? ' · xem thử' : ''}`;
+  $('#verList').innerHTML = CHANGES.map(([v, d, t]) => `<li><b>v${v}</b> (${d}): ${escapeHtml(t)}</li>`).join('');
+  $('#ver').addEventListener('click', () => $('#verDlg').showModal());
+  log(`MathDoc phiên bản ${VERSION} (${VERSION_DATE})${preview ? ' – bản xem thử' : ''}.`);
+}
+
 function init() {
+  initVersion();
   initSettings(); initDrop(); initDctt();
   $('#btnRun').addEventListener('click', run);
   $('#btnStop').addEventListener('click', () => state.abort?.abort());
