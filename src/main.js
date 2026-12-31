@@ -1,5 +1,5 @@
 import temml from 'temml';
-import { parseBlocks } from './md.js';
+import { FIG_RE, parseBlocks } from './md.js';
 import { buildDocx } from './docx.js';
 import { pageGroups, groupPrompt, keepPages, runPool, PARALLEL } from './chunk.js';
 import { listModels, generate, relocate, pickAuto, fallbackChain, dcttInfo, DCTT_MAX_IMAGES, DCTT_MAX_PDF } from './gemini.js';
@@ -27,7 +27,7 @@ QUY TẮC BẮT BUỘC
    [[HINH:trang,ymin,xmin,ymax,xmax|mô tả ngắn]]
    trong đó toạ độ là số nguyên thang 0..1000 tính trên TOÀN trang (góc trên-trái (0,0), góc dưới-phải (1000,1000)), thứ tự y trước x. Hộp phải bao trọn hình và nhãn trong hình, nhưng KHÔNG lấn sang dòng chữ của đề ở phía trên, dưới hay bên cạnh hình. Không đánh dấu logo, chữ ký, watermark, số trang, khung trang trí.
 7. BỎ phần đầu trang/chân trang lặp lại ở mỗi trang (ví dụ "Mã đề 357 – Trang 1", "Trang 2/4", số trang, tên trường lặp lại ở đầu trang sau). Chỉ chép phần tiêu đề đề thi ở đầu trang 1.
-8. In đậm bằng **...** cho những chữ in đậm trong đề (ví dụ **Câu 1.**, **PHẦN I.**).
+8. Không dùng thẻ HTML (<div>, <b>, <center>…). In đậm bằng **...** cho những chữ in đậm trong đề (ví dụ **Câu 1.**, **PHẦN I.**).
 9. OCR đủ mọi trang được yêu cầu, không bỏ trang, không viết "..." thay cho nội dung. Không bọc kết quả trong \`\`\`. Chỉ trả về Markdown.`;
 
 const PROMPT_IMG_EXTRA = `Các ảnh được gửi theo thứ tự trang (ảnh thứ k là trang k). Toạ độ hình tính trên chính ảnh trang đó.`;
@@ -395,8 +395,6 @@ async function run() {
   } finally { setBusy(false); }
 }
 
-const FIG_RE = /\[\[\s*(?:HINH|HÌNH|IMAGE)\s*:\s*(\d+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:\|([^\]]*))?\]\]/gi;
-
 async function processFigures(md, conn, model) {
   const cropOn = $('#cropFigures').checked;
   // bảng biến thiên/xét dấu mà Gemini lỡ chép thành bảng chữ → chuyển thành hình để cắt ảnh
@@ -541,7 +539,7 @@ function renderPreview() {
   for (const b of parseBlocks(md)) {
     if (b.type === 'page') out.push(`<div class="page-mark">Trang ${b.n}</div>`);
     else if (b.type === 'heading') out.push(`<h${Math.min(b.level + 1, 4)}>${inlineHtml(b.inl)}</h${Math.min(b.level + 1, 4)}>`);
-    else if (b.type === 'para') out.push(`<p>${inlineHtml(b.inl)}</p>`);
+    else if (b.type === 'para') out.push(`<p${b.align ? ' style="text-align:center"' : ''}>${inlineHtml(b.inl)}</p>`);
     else if (b.type === 'math') out.push(`<div class="dmath">${mathHtml(b.tex, true)}</div>`);
     else if (b.type === 'hr') out.push('<hr>');
     else if (b.type === 'image') {
