@@ -180,6 +180,11 @@ footer{text-align:center;font-size:12px;color:var(--ink-3);padding:0 16px 20px}
 .kc-foot .main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 #kcSummary{font-size:13px;font-weight:600}
 @media (max-width:640px){#kcTable th:nth-child(4),#kcTable td:nth-child(4){display:none}}
+.hd{display:grid;grid-template-columns:37fr 63fr;gap:0 8px;text-align:center;line-height:1.45}
+.hd2{grid-template-columns:62fr 38fr;align-items:center;margin:4px 0 14px}
+.hd-box{display:inline-block;border:1px solid currentColor;padding:2px 14px;margin:5px 0;font-weight:700}
+.hd-rule{border-top:1px solid currentColor;width:62%;margin:5px auto}
+.hd-info{display:flex;text-align:left;font-weight:700}.hd-info i{flex:1;border-bottom:1.5px dotted currentColor;margin:0 0 5px 4px}
 </style>
 </head>
 <body data-view="split">
@@ -279,6 +284,7 @@ footer{text-align:center;font-size:12px;color:var(--ink-3);padding:0 16px 20px}
         <div style="flex:1"><label for="fontSize">Cỡ chữ</label>
           <select id="fontSize"><option>11</option><option selected>12</option><option>13</option><option>14</option></select></div>
       </div>
+      <label class="check"><input type="checkbox" id="examHeader" checked> Đầu đề 2 cột theo mẫu của Sở (khung “Đề chính thức”, khung “Mã đề”)</label>
       <label class="check"><input type="checkbox" id="pageBreaks"> Ngắt trang theo trang gốc</label>
       <label for="mathFormat">Kiểu công thức</label>
       <select id="mathFormat">

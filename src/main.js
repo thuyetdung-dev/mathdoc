@@ -1,6 +1,7 @@
 import temml from 'temml';
 import { FIG_RE, parseBlocks } from './md.js';
 import { buildDocx } from './docx.js';
+import { groupHeader, styleHead, infoField } from './daude.js';
 import { VERSION, VERSION_DATE, CHANGES } from './version.js';
 import { pageGroups, groupPrompt, keepPages, runPool, PARALLEL } from './chunk.js';
 import { listModels, generate, relocate, pickAuto, fallbackChain, dcttInfo, DCTT_MAX_IMAGES, DCTT_MAX_PDF } from './gemini.js';
@@ -538,11 +539,19 @@ function inlineHtml(tokens) {
     return h;
   }).join('');
 }
+function headerHtml(h) {
+  const line = x => x.kind === 'box' ? `<div class="hd-box">${inlineHtml(x.inl)}</div>` : `<div>${inlineHtml(styleHead(x.inl))}</div>`;
+  const info = h.info.map(inl => { const f = infoField(inl); return `<div class="hd-info">${inlineHtml(f.label)}${f.dots ? '<i></i>' : ''}</div>`; }).join('');
+  return `<div class="hd"><div>${h.left.map(line).join('')}</div><div>${h.right.map(line).join('')}<div class="hd-rule"></div></div></div>` +
+    (info || h.code ? `<div class="hd hd2"><div>${info}</div><div>${h.code ? `<div class="hd-box">${inlineHtml(h.code)}</div>` : ''}</div></div>` : '');
+}
 function renderPreview() {
   const md = $('#editor').value;
   const out = [];
-  for (const b of parseBlocks(md)) {
-    if (b.type === 'page') out.push(`<div class="page-mark">Trang ${b.n}</div>`);
+  const blocks = parseBlocks(md);
+  for (const b of $('#examHeader').checked ? groupHeader(blocks) : blocks) {
+    if (b.type === 'dethi') out.push(headerHtml(b));
+    else if (b.type === 'page') out.push(`<div class="page-mark">Trang ${b.n}</div>`);
     else if (b.type === 'heading') out.push(`<h${Math.min(b.level + 1, 4)}>${inlineHtml(b.inl)}</h${Math.min(b.level + 1, 4)}>`);
     else if (b.type === 'para') out.push(`<p${b.align ? ' style="text-align:center"' : ''}>${inlineHtml(b.inl)}</p>`);
     else if (b.type === 'math') out.push(`<div class="dmath">${mathHtml(b.tex, true)}</div>`);
@@ -588,7 +597,7 @@ async function exportWord() {
   const md = $('#editor').value;
   if (!md.trim()) return toast('Chưa có nội dung để xuất.');
   const base = $('#outName').value.trim() || 'tai-lieu';
-  const opts = { fontName: $('#fontName').value, fontSize: +$('#fontSize').value || 12, pageBreaks: $('#pageBreaks').checked, mathFormat: $('#mathFormat').value };
+  const opts = { fontName: $('#fontName').value, fontSize: +$('#fontSize').value || 12, pageBreaks: $('#pageBreaks').checked, examHeader: $('#examHeader').checked, mathFormat: $('#mathFormat').value };
   // có lời giải và đang bật "tách riêng" → 2 file: đề sạch + đáp án
   const { exam, answer } = splitExamAnswer(md);
   const files = answer && $('#splitAnswer').checked
@@ -636,6 +645,8 @@ function init() {
   $('#splitAnswer').checked = LS.get('splitAnswer', '1') === '1';
   $('#splitAnswer').addEventListener('change', () => LS.set('splitAnswer', $('#splitAnswer').checked ? '1' : '0'));
   $('#fastRead').checked = LS.get('fastRead', '1') === '1';
+  $('#examHeader').checked = LS.get('examHeader', '1') !== '0';
+  $('#examHeader').addEventListener('change', () => { LS.set('examHeader', $('#examHeader').checked ? '1' : '0'); renderPreview(); });
   $('#fastRead').addEventListener('change', () => LS.set('fastRead', $('#fastRead').checked ? '1' : '0'));
   for (const id of ['mathFormat', 'solveLayout', 'solveDetail']) { $('#' + id).value = LS.get(id, $('#' + id).value); $('#' + id).addEventListener('change', () => LS.set(id, $('#' + id).value)); }
   $('#btnMd').addEventListener('click', () => download(new Blob([$('#editor').value], { type: 'text/markdown' }), ($('#outName').value.trim() || 'tai-lieu') + '.md'));
