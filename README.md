@@ -43,3 +43,6 @@ Mục “4. Giải đề (AI)”: sau khi chuyển đổi (hoặc dán đề và
 Mục “3. Định dạng Word” → “Kiểu công thức”: Equation (mặc định), MathType, hoặc LaTeX `$…$`.
 - MathType: tạo thẳng đối tượng MathType trên trình duyệt, không cần máy chủ (`src/mathtype.js`, `src/congthuc/`). Công thức nào chưa hỗ trợ sẽ để dạng Equation và báo trong nhật ký.
 - Trang `/doi-cong-thuc/`: đổi công thức trong file .docx có sẵn giữa LaTeX, Equation, MathType.
+
+## Đọc nhanh
+Tài liệu trên 4 trang được chia nhóm và gửi Gemini song song, tối đa 3 nhóm cùng lúc (`src/chunk.js`). Chỉ áp dụng khi dùng khoá cá nhân; bỏ chọn “Đọc nhanh” để gửi một lần như trước. Nhóm nào lỗi sẽ được đọc lại một lần.

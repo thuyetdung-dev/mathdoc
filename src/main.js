@@ -1,6 +1,7 @@
 import temml from 'temml';
 import { parseBlocks } from './md.js';
 import { buildDocx } from './docx.js';
+import { pageGroups, groupPrompt, keepPages, runPool, PARALLEL } from './chunk.js';
 import { listModels, generate, relocate, pickAuto, fallbackChain, dcttInfo, DCTT_MAX_IMAGES, DCTT_MAX_PDF } from './gemini.js';
 import { initKeyCheck } from './keycheck-ui.js';
 import { tablesToFigures } from './bbt.js';
@@ -288,7 +289,7 @@ async function run() {
   setBusy(true, 'Đang chuẩn bị dữ liệu…');
   $('#editor').value = ''; renderPreview(); updateStats();
   try {
-    const parts = [];
+    const common = [], pageParts = [];           // phần gửi chung + phần riêng từng trang
     let nPages;
     if (state.kind === 'pdf') {
       const f = state.files[0];
@@ -296,14 +297,14 @@ async function run() {
       if (conn.mode === 'dctt' && f.size > DCTT_MAX_PDF) throw new Error(`File PDF ${fmtSize(f.size)} vượt giới hạn ~12 MB của AI của tổ. Hãy tách nhỏ file hoặc dùng khoá cá nhân.`);
       state.pdfDoc = await openPdf(f);
       nPages = Math.min(state.pdfDoc.numPages, maxPages);
-      parts.push({ inline_data: { mime_type: 'application/pdf', data: (await fileToDataUrl(f)).split(',')[1] } });
+      common.push({ inline_data: { mime_type: 'application/pdf', data: (await fileToDataUrl(f)).split(',')[1] } });
       if ($('#refImages').checked && conn.mode !== 'dctt') {   // AI của tổ chỉ nhận tối đa 6 tệp
         setBusy(true, 'Đang tạo ảnh tham chiếu các trang…');
         const lim = Math.min(nPages, 20);
         for (let p = 1; p <= lim; p++) {
           const c = await getPageCanvas(p);
-          parts.push({ text: `Ảnh tham chiếu trang ${p} (dùng để xác định toạ độ hình):` });
-          parts.push({ inline_data: { mime_type: 'image/jpeg', data: canvasToJpeg(c, 1200, 0.8).split(',')[1] } });
+          pageParts[p] = [{ text: `Ảnh tham chiếu trang ${p} (dùng để xác định toạ độ hình):` },
+            { inline_data: { mime_type: 'image/jpeg', data: canvasToJpeg(c, 1200, 0.8).split(',')[1] } }];
         }
       }
       log(`PDF ${state.pdfDoc.numPages} trang, OCR ${nPages} trang đầu.`);
@@ -315,31 +316,69 @@ async function run() {
       }
       for (let p = 1; p <= nPages; p++) {
         const c = await getPageCanvas(p);
-        parts.push({ text: `Trang ${p}:` });
-        parts.push({ inline_data: { mime_type: 'image/jpeg', data: canvasToJpeg(c, 2000, 0.9).split(',')[1] } });
+        pageParts[p] = [{ text: `Trang ${p}:` }, { inline_data: { mime_type: 'image/jpeg', data: canvasToJpeg(c, 2000, 0.9).split(',')[1] } }];
       }
       log(`${nPages} ảnh trang.`);
     }
     const extra = $('#customPrompt').value.trim();
-    parts.push({ text: [PROMPT_PDF, state.kind === 'img' ? PROMPT_IMG_EXTRA : '', `Chỉ OCR ${nPages} trang đầu.`, extra ? `YÊU CẦU BỔ SUNG CỦA GIÁO VIÊN:\n${extra}` : ''].filter(Boolean).join('\n\n') });
-    const approx = JSON.stringify(parts).length;
-    if (approx > 19.5 * 1048576) throw new Error('Dữ liệu gửi đi vượt ~20 MB. Hãy giảm số trang hoặc bỏ chọn “Gửi kèm ảnh tham chiếu”.');
-    if (conn.mode === 'school' && approx > 4.2 * 1048576) throw new Error(`Dữ liệu ${fmtSize(approx)} vượt giới hạn ~4 MB của khoá chung. Hãy giảm số trang, bỏ “Gửi kèm ảnh tham chiếu”, hoặc dùng khoá cá nhân.`);
+    const partsFor = (a, b) => {
+      const parts = [...common];
+      for (let p = a; p <= b; p++) if (pageParts[p]) parts.push(...pageParts[p]);
+      parts.push({ text: [PROMPT_PDF, state.kind === 'img' ? PROMPT_IMG_EXTRA : '', groupPrompt(a, b, nPages), extra ? `YÊU CẦU BỔ SUNG CỦA GIÁO VIÊN:\n${extra}` : ''].filter(Boolean).join('\n\n') });
+      const approx = parts.reduce((n, x) => n + (x.text?.length || x.inline_data.data.length) + 60, 0);
+      if (approx > 19.5 * 1048576) throw new Error('Dữ liệu gửi đi vượt ~20 MB. Hãy giảm số trang hoặc bỏ chọn “Gửi kèm ảnh tham chiếu”.');
+      if (conn.mode === 'school' && approx > 4.2 * 1048576) throw new Error(`Dữ liệu ${fmtSize(approx)} vượt giới hạn ~4 MB của khoá chung. Hãy giảm số trang, bỏ “Gửi kèm ảnh tham chiếu”, hoặc dùng khoá cá nhân.`);
+      return parts;
+    };
+    // đọc song song chỉ dùng với khoá cá nhân: khoá chung và AI của tổ tính lượt theo ngày cho cả tổ
+    const groups = conn.mode === 'personal' && $('#fastRead').checked ? pageGroups(nPages) : [[1, nPages]];
+    const many = groups.length > 1;
+    if (many) log(`Đọc song song ${groups.length} nhóm trang: ${groups.map(g => g.join('–')).join(', ')}.`);
 
     setBusy(true, `Gemini (${model}) đang đọc tài liệu…`);
+    const live = groups.map(() => ''), done = groups.map(() => false);
     let lastPaint = 0;
-    const res = await generate({
-      conn, models: chain, parts, signal: state.abort.signal,
-      onLog: msg => { log(msg, 'warn'); if (msg.startsWith('→')) $('#progressLabel').textContent = msg.slice(2); },
-      onText: t => {
-        const now = performance.now();
-        if (now - lastPaint > 250) { lastPaint = now; $('#editor').value = t; $('#editor').scrollTop = $('#editor').scrollHeight; $('#progressLabel').textContent = `Đang nhận kết quả… ${t.length.toLocaleString('vi-VN')} ký tự`; }
-      },
-    });
-    let md = res.text.replace(/^```(?:markdown|md)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
-    model = res.model;
-    log(`Gemini (${res.model}) trả về ${md.length.toLocaleString('vi-VN')} ký tự (${conn.mode === 'school' ? 'khoá chung' : conn.mode === 'dctt' ? 'AI của tổ' : 'khoá #' + (res.keyIndex + 1)}, finishReason ${res.finishReason || '—'}).`, 'ok');
-    if (res.finishReason === 'MAX_TOKENS') log('Kết quả bị cắt do vượt giới hạn độ dài. Hãy giảm số trang mỗi lần.', 'err');
+    const readGroup = async ([a, b], gi, keyShift = gi) => {
+      // mỗi nhóm bắt đầu bằng một khoá khác nhau để đỡ dồn lượt vào một khoá
+      const nk = conn.keys?.length || 1, shift = keyShift % nk;
+      const c = conn.keys ? { ...conn, keys: [...conn.keys.slice(shift), ...conn.keys.slice(0, shift)], keyNo: conn.keys.map((_, i) => (i + shift) % nk + 1) } : conn;
+      const tag = many ? `[trang ${a}–${b}] ` : '';
+      const res = await generate({
+        conn: c, models: chain, parts: partsFor(a, b), signal: state.abort.signal,
+        onLog: msg => { log(tag + msg, 'warn'); if (msg.startsWith('→')) $('#progressLabel').textContent = tag + msg.slice(2); },
+        onText: t => {
+          live[gi] = t;
+          const now = performance.now();
+          if (now - lastPaint > 250) {
+            lastPaint = now;
+            $('#editor').value = live.filter(Boolean).join('\n\n'); $('#editor').scrollTop = $('#editor').scrollHeight;
+            $('#progressLabel').textContent = `Đang nhận kết quả… ${live.reduce((n, x) => n + x.length, 0).toLocaleString('vi-VN')} ký tự` + (many ? ` · xong ${done.filter(Boolean).length}/${groups.length} nhóm` : '');
+          }
+        },
+      });
+      done[gi] = true;
+      const text = res.text.replace(/^```(?:markdown|md)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
+      log(`${tag}Gemini (${res.model}) trả về ${text.length.toLocaleString('vi-VN')} ký tự (${conn.mode === 'school' ? 'khoá chung' : conn.mode === 'dctt' ? 'AI của tổ' : 'khoá #' + (res.keyIndex + 1)}, finishReason ${res.finishReason || '—'}).`, 'ok');
+      if (res.finishReason === 'MAX_TOKENS') log(tag + 'Kết quả bị cắt do vượt giới hạn độ dài. Hãy giảm số trang mỗi lần.', 'err');
+      if (!many) return { text, model: res.model };
+      const kept = keepPages(text, a, b);
+      if (kept.missing.length) log(`${tag}Không thấy trang ${kept.missing.join(', ')} trong kết quả – hãy kiểm tra lại.`, 'warn');
+      live[gi] = kept.md;
+      return { text: kept.md, model: res.model };
+    };
+    const results = await runPool(groups, PARALLEL, readGroup);
+    for (const [gi, r] of results.entries()) {
+      if (r.ok) continue;
+      if (r.error.name === 'AbortError' || !many) throw r.error;
+      const [a, b] = groups[gi];
+      log(`[trang ${a}–${b}] Lỗi: ${r.error.message} – đọc lại nhóm này.`, 'warn');
+      try { results[gi] = { ok: true, value: await readGroup(groups[gi], gi, gi + 1) }; }
+      catch (e) { if (e.name === 'AbortError') throw e; results[gi] = { ok: false, error: e }; }
+    }
+    if (results.every(r => !r.ok)) throw results[0].error;
+    for (const [gi, r] of results.entries()) if (!r.ok) log(`CHƯA ĐỌC ĐƯỢC trang ${groups[gi].join('–')}: ${r.error.message}. Hãy chuyển lại hoặc bổ sung phần này.`, 'err');
+    model = results.find(r => r.ok).value.model;
+    let md = results.map((r, gi) => r.ok ? r.value.text : `<!-- Trang ${groups[gi][0]} -->\n**[CHƯA ĐỌC ĐƯỢC TRANG ${groups[gi].join('–')}]**`).join('\n\n');
 
     // chân trang/đầu trang lặp lại ("Mã đề 357 – Trang 1", "Trang 2/4") lọt vào nội dung → bỏ
     md = md.split('\n').filter(l => !/^\s*[*_]*\s*(?:Mã đề\s*:?\s*\w+\s*[-–—|]\s*)?Trang\s*\d+(?:\s*\/\s*\d+)?\s*[*_]*\s*$/i.test(l)).join('\n');
@@ -584,6 +623,8 @@ function init() {
   $('#btnSolve').addEventListener('click', solveExam);
   $('#splitAnswer').checked = LS.get('splitAnswer', '1') === '1';
   $('#splitAnswer').addEventListener('change', () => LS.set('splitAnswer', $('#splitAnswer').checked ? '1' : '0'));
+  $('#fastRead').checked = LS.get('fastRead', '1') === '1';
+  $('#fastRead').addEventListener('change', () => LS.set('fastRead', $('#fastRead').checked ? '1' : '0'));
   for (const id of ['mathFormat', 'solveLayout', 'solveDetail']) { $('#' + id).value = LS.get(id, $('#' + id).value); $('#' + id).addEventListener('change', () => LS.set(id, $('#' + id).value)); }
   $('#btnMd').addEventListener('click', () => download(new Blob([$('#editor').value], { type: 'text/markdown' }), ($('#outName').value.trim() || 'tai-lieu') + '.md'));
   $('#btnCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#editor').value); toast('Đã sao chép Markdown'); } catch { toast('Trình duyệt chặn sao chép'); } });

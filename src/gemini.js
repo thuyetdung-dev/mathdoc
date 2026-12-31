@@ -151,6 +151,7 @@ export async function generate({ conn, models, parts, maxOutputTokens, onText, o
     generationConfig: { temperature: 0.1, ...(maxOutputTokens ? { maxOutputTokens } : {}) },
   };
   const keys = conn.mode === 'school' ? [null] : conn.keys;
+  const no = k => conn.keyNo?.[k] ?? k + 1;              // số thứ tự khoá đúng như người dùng nhập
   let lastErr;
   for (let mi = 0; mi < models.length; mi++) {
     const model = models[mi];
@@ -158,11 +159,11 @@ export async function generate({ conn, models, parts, maxOutputTokens, onText, o
     for (let k = 0; k < keys.length; k++) {
       try {
         const res = await streamOnce({ conn, key: keys[k], model, body, onText, signal });
-        return { ...res, keyIndex: k, model };
+        return { ...res, keyIndex: no(k) - 1, model };
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         lastErr = e;
-        const who = conn.mode === 'school' ? 'Khoá chung' : `Khoá #${k + 1}`;
+        const who = conn.mode === 'school' ? 'Khoá chung' : `Khoá #${no(k)}`;
         onLog?.(`${who} · ${model}: ${shortMsg(e.message)}`);
         if (MODEL_MISSING.test(e.message)) break;                       // model gone → next model
         if (TRANSIENT.test(e.message)) {                                // Google overloaded → wait, retry, then next model
@@ -174,7 +175,7 @@ export async function generate({ conn, models, parts, maxOutputTokens, onText, o
           break;
         }
         if (RETRY_KEY.test(e.message)) {
-          if (k < keys.length - 1) { onLog?.(`→ Chuyển sang khoá dự phòng #${k + 2}`); continue; }
+          if (k < keys.length - 1) { onLog?.(`→ Chuyển sang khoá dự phòng #${no(k + 1)}`); continue; }
           break;                                                        // all keys out of quota for this model → next model
         }
         throw e;                                                        // other errors: stop
