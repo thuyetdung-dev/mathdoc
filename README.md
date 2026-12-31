@@ -48,3 +48,4 @@ Mục “3. Định dạng Word” → “Kiểu công thức”: Equation (mặ
 Tài liệu trên 4 trang được chia nhóm và gửi Gemini song song, tối đa 3 nhóm cùng lúc (`src/chunk.js`). Chỉ áp dụng khi dùng khoá cá nhân; bỏ chọn “Đọc nhanh” để gửi một lần như trước. Nhóm nào lỗi sẽ được đọc lại một lần.
 
 - `src/daude.js`: nhận ra phần đầu đề thi và gom lại để xuất hai cột theo mẫu của Sở (tắt được bằng ô chọn ở phần Xuất Word).
+- `src/figfind.js`: dò trọn hình vẽ trên trang từ khung AI chỉ (có thể lệch), loại dòng chữ quanh hình; không chắc thì dùng cách cắt cũ trong `src/trim.js`.
